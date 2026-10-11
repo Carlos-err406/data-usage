@@ -13,6 +13,7 @@
 //! been replaced by a new install, and the next plugin run starts it afresh.
 
 use crate::classify::{Class, classify};
+use crate::ifstat::{self, IfCounters};
 use crate::netid;
 use crate::nwpath::{self, LinkType};
 use crate::store::{AppNow, AppUsage, Store, hour_of};
@@ -292,6 +293,7 @@ fn spawn_nettop(itype: &str) -> std::io::Result<(Child, File)> {
 fn read_samples(out: File, ltype: LinkType, send: mpsc::Sender<Msg>) {
     let mut names = Names::default();
     let mut samples = 0;
+    let mut budget = Budget::default();
     for line in BufReader::new(out).lines() {
         let Ok(line) = line else { break };
         // A terminal ends lines with CRLF.
@@ -299,6 +301,9 @@ fn read_samples(out: File, ltype: LinkType, send: mpsc::Sender<Msg>) {
         // Each sample opens with the column header.
         if line.starts_with(',') {
             samples += 1;
+            if let Ok(counters) = ifstat::read() {
+                budget.sample(&counters);
+            }
             continue;
         }
         // The first sample is each process's total since it started, not a
@@ -309,7 +314,7 @@ fn read_samples(out: File, ltype: LinkType, send: mpsc::Sender<Msg>) {
         let Some((comm, pid, rx, tx)) = parse_line(line) else {
             continue;
         };
-        if rx == 0 && tx == 0 {
+        if rx == 0 && tx == 0 || !budget.allows(rx, tx) {
             continue;
         }
         let (app, bundle) = names.get(comm, pid);
@@ -325,6 +330,61 @@ fn read_samples(out: File, ltype: LinkType, send: mpsc::Sender<Msg>) {
         }
     }
     let _ = send.send(Msg::Ended);
+}
+
+/// Room for the gap between nettop taking a sample and the counters being
+/// read, which can put a burst on the far side of the line.
+const BUDGET_SLACK: u64 = 64 * 1024;
+
+/// What crossed the machine's interfaces over the last two samples: more
+/// than any one process can have moved in the latest.
+///
+/// nettop does not always report a delta. A socket that leaves the filtered
+/// view and comes back is new to it, and its first row is everything it has
+/// carried since it opened. A connection through a VPN tunnel does this
+/// whenever the tunnel loses Wi-Fi under it — on sleep, on switching
+/// networks — and one that has been open for weeks shows up as tens of
+/// megabytes in ten seconds. The interface counters are plain deltas, so a
+/// row that outgrows them is a recount and is dropped whole.
+#[derive(Default)]
+struct Budget {
+    last: HashMap<String, (u64, u64)>,
+    /// Bytes moved in the latest interval and the one before it.
+    moved: [(u64, u64); 2],
+    /// Whether there was a snapshot to difference against.
+    ready: bool,
+}
+
+impl Budget {
+    fn sample(&mut self, counters: &[IfCounters]) {
+        let mut moved = (0, 0);
+        // The first snapshot has nothing before it: its counters are the
+        // interfaces' whole lives, not one interval.
+        self.ready = !self.last.is_empty();
+        // Loopback never leaves the machine and nettop's filters leave it out.
+        for c in counters
+            .iter()
+            .filter(|c| self.ready && !c.name.starts_with("lo"))
+        {
+            let (rx, tx) = self.last.get(&c.name).copied().unwrap_or((0, 0));
+            // Lower than before is an interface gone and back, counting afresh.
+            moved.0 += if c.rx >= rx { c.rx - rx } else { c.rx };
+            moved.1 += if c.tx >= tx { c.tx - tx } else { c.tx };
+        }
+        self.moved = [moved, self.moved[0]];
+        self.last = counters
+            .iter()
+            .map(|c| (c.name.clone(), (c.rx, c.tx)))
+            .collect();
+    }
+
+    fn allows(&self, rx: u64, tx: u64) -> bool {
+        if !self.ready {
+            return true;
+        }
+        let [a, b] = self.moved;
+        rx <= a.0 + b.0 + BUDGET_SLACK && tx <= a.1 + b.1 + BUDGET_SLACK
+    }
 }
 
 /// Split a `-P -J bytes_in,bytes_out` row, e.g. `Google Chrome H.4989,120,7,`.
@@ -561,6 +621,53 @@ mod tests {
         );
         // And with a comma of its own.
         assert_eq!(parse_line("a,b.7,1,2,"), Some(("a,b", 7, 1, 2)));
+    }
+
+    fn counters(list: &[(&str, u64, u64)]) -> Vec<IfCounters> {
+        list.iter()
+            .map(|&(name, rx, tx)| IfCounters {
+                name: name.into(),
+                rx,
+                tx,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_recount_outgrowing_the_interfaces_is_refused() {
+        let mut b = Budget::default();
+        b.sample(&counters(&[("en0", 1_000_000, 500_000), ("lo0", 0, 0)]));
+        b.sample(&counters(&[
+            ("en0", 1_200_000, 520_000),
+            ("lo0", 9 << 30, 9 << 30),
+        ]));
+        b.sample(&counters(&[
+            ("en0", 1_300_000, 530_000),
+            ("lo0", 9 << 31, 9 << 31),
+        ]));
+        // 300 KB in and 30 KB out over the last two samples, loopback aside.
+        assert!(b.allows(250_000, 20_000));
+        assert!(b.allows(300_000 + BUDGET_SLACK, 30_000));
+        assert!(!b.allows(29_736_223, 1_924));
+        assert!(!b.allows(1_000, 200_000));
+    }
+
+    #[test]
+    fn interfaces_coming_and_going_still_count() {
+        let mut b = Budget::default();
+        b.sample(&counters(&[("en0", 5_000_000, 5_000_000)]));
+        // The tunnel is new and en0 was reset: both count from zero.
+        b.sample(&counters(&[("en0", 2_000_000, 0), ("utun4", 1_000_000, 0)]));
+        assert!(b.allows(3_000_000, 0));
+        assert!(!b.allows(3_000_000 + BUDGET_SLACK + 1, 0));
+    }
+
+    #[test]
+    fn without_counters_nothing_is_refused() {
+        let mut b = Budget::default();
+        assert!(b.allows(u64::MAX, u64::MAX));
+        b.sample(&counters(&[("en0", 1, 1)]));
+        assert!(b.allows(u64::MAX, u64::MAX));
     }
 
     #[test]
