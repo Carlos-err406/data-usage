@@ -65,6 +65,10 @@
   .cap .r { text-transform: none; letter-spacing: 0; color: var(--faint); }
   .cap .unpin { cursor: pointer; padding: 0 2px 0 4px; color: var(--dim); }
   .cap .unpin:hover { color: var(--fg); }
+  /* An app's caption keeps to one line: its name gives way to an ellipsis
+     before the figures or the × do. */
+  .cap .r.app { display: flex; min-width: 0; margin-left: 8px; white-space: nowrap; }
+  .cap .r.app .nm { overflow: hidden; text-overflow: ellipsis; }
 
   /* Hero: today's total is the one number worth reading from across the room. */
   /* Wraps rather than overflows when a wide total meets a narrow popover. */
@@ -596,9 +600,9 @@ function draw(data, chartId, axisId, capId, everyNth, hl) {
   const sum = data.reduce((a,d) => a + total(d), 0);
   // Naming the peak explains the scale: without it, one big hour makes every
   // other point look like nothing went on.
+  el(capId).classList.toggle("app", peak > 0 && !!hl);
   el(capId).innerHTML = peak === 0 ? ""
-    : hl ? esc(`${shortName(hl.name)} · ${fmt(CLASSES.reduce((a, [k]) => a + hl.s[k].reduce((b, v) => b + v, 0), 0))} of ${fmt(sum)}`) +
-           (hl.pinned ? UNPIN : "")
+    : hl ? appCap(hl.name, `${fmt(CLASSES.reduce((a, [k]) => a + hl.s[k].reduce((b, v) => b + v, 0), 0))} of ${fmt(sum)}`, hl.pinned)
     : `${fmt(sum)} · peak ${fmt(peak)}`;
 
   // Tracking starts once and runs on, so the tracked periods are a suffix.
@@ -725,6 +729,12 @@ function render() {
 
 const UNPIN = ` <span class="unpin" title="Unpin (esc)">×</span>`;
 
+// The name in a span of its own, the part that is cut short when it is long;
+// the full name is its title.
+const appCap = (name, rest, pinned) =>
+  `<span class="nm" title="${esc(name)}">${esc(shortName(name))}</span>` +
+  `<span>&nbsp;· ${esc(rest)}</span>` + (pinned ? UNPIN : "");
+
 // An app's usage per period, by class, from the index, value pairs it comes
 // as — the periods it used nothing in left out.
 const unpack = (s, n) => Object.fromEntries(CLASSES.map(([k]) => {
@@ -741,7 +751,8 @@ function drawHistory() {
     {...app, s: unpack(app.s, r.data.length), a0: r.apps.a0, pinned: name === PINNED});
   // Another timeframe's pin, with nothing here to draw.
   if (PINNED && name === PINNED && !app && el("cap-hist").textContent) {
-    el("cap-hist").innerHTML = `${esc(shortName(PINNED))} · none in this timeframe${UNPIN}`;
+    el("cap-hist").classList.add("app");
+    el("cap-hist").innerHTML = appCap(PINNED, "none in this timeframe", true);
   }
 }
 
