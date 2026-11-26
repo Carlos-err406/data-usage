@@ -1,0 +1,55 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:fillViewport="true">
+    <LinearLayout android:id="@+id/content" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="vertical" android:padding="24dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/eyebrow"
+            android:textSize="11sp" android:letterSpacing="0.12" android:textColor="@color/accent" android:layout_marginTop="24dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/title"
+            android:textSize="36sp" android:fontFamily="sans-serif-medium" android:layout_marginTop="8dp" android:accessibilityHeading="true" />
+        <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="14sp" android:textColor="@color/muted" android:layout_marginTop="8dp" />
+
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+            android:background="@drawable/card" android:padding="24dp" android:layout_marginTop="28dp">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/live_speed"
+                android:textSize="14sp" android:textColor="@color/muted" android:accessibilityHeading="true" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/download"
+                android:textSize="13sp" android:layout_marginTop="20dp" android:labelFor="@id/download" />
+            <TextView android:id="@+id/download" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/pending" android:textSize="38sp" android:fontFamily="sans-serif-medium" android:textColor="@color/accent" />
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:background="@color/line" android:layout_marginTop="16dp" android:layout_marginBottom="16dp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/upload"
+                android:textSize="13sp" android:labelFor="@id/upload" />
+            <TextView android:id="@+id/upload" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/pending" android:textSize="26sp" android:fontFamily="sans-serif-medium" />
+            <TextView android:id="@+id/speed_time" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:textSize="12sp" android:textColor="@color/muted" android:layout_marginTop="14dp" />
+        </LinearLayout>
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/today"
+            android:textSize="22sp" android:fontFamily="sans-serif-medium" android:layout_marginTop="28dp" android:accessibilityHeading="true" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/mobile"
+            android:textSize="14sp" android:textColor="@color/muted" android:layout_marginTop="18dp" android:labelFor="@id/mobile" />
+        <TextView android:id="@+id/mobile" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/pending" android:textSize="28sp" android:fontFamily="sans-serif-medium" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/wifi"
+            android:textSize="14sp" android:textColor="@color/muted" android:layout_marginTop="16dp" android:labelFor="@id/wifi" />
+        <TextView android:id="@+id/wifi" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/pending" android:textSize="28sp" android:fontFamily="sans-serif-medium" />
+        <TextView android:id="@+id/totals_time" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="12sp" android:textColor="@color/muted" android:layout_marginTop="12dp" />
+        <Button android:id="@+id/usage_access" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/enable_usage" android:minHeight="48dp" android:layout_marginTop="8dp" />
+        <Button android:id="@+id/pin" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/pin" android:minHeight="56dp" android:layout_marginTop="24dp" />
+        <Button android:id="@+id/notifications" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/enable_notifications" android:minHeight="48dp" />
+        <TextView android:id="@+id/promotion_status" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:textSize="13sp" android:textColor="@color/muted" android:layout_marginTop="8dp" />
+        <Button android:id="@+id/promotion" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/enable_live" android:minHeight="48dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/privacy_note"
+            android:textSize="12sp" android:textColor="@color/muted" android:layout_marginTop="16dp" android:layout_marginBottom="24dp" />
+    </LinearLayout>
+</ScrollView>
