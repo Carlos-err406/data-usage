@@ -29,18 +29,18 @@ Requires JDK 17 and Android SDK platform 37.0/build tools 36.0.0. Point `ANDROID
 ```sh
 cd android
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n org.datausage.android/.MainActivity
+adb install --user 0 -r app/build/outputs/apk/debug/app-debug.apk
+adb shell am start --user 0 -n org.datausage.android/.MainActivity
 ```
 
-The debug build is suitable for this personal installation. Keep its signing key for future updates; release signing and store distribution are not configured.
+Use `--user 0` for installs and device commands so Samsung's Dual App profile does not receive a duplicate installation. The debug build is suitable for this personal installation. Keep its signing key for future updates; release signing and store distribution are not configured.
 
 To run device tests on a dedicated authorized Android 16+ device, allow notification permission first. Tests exercise Pin/Unpin and leave monitoring off. Run once with Usage Access denied and once granted to cover both paths:
 
 ```sh
-adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell pm grant org.datausage.android android.permission.POST_NOTIFICATIONS
-adb shell am instrument -w org.datausage.android.test/android.test.InstrumentationTestRunner
+adb install --user 0 -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell pm grant --user 0 org.datausage.android android.permission.POST_NOTIFICATIONS
+adb shell am instrument --user 0 -w org.datausage.android.test/android.test.InstrumentationTestRunner
 ```
 
 ## Verification
