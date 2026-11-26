@@ -52,4 +52,16 @@ class MeasurementTest {
         assertEquals("—", formatBytes(Double.NaN))
         assertEquals("—", formatBytes(-1.0))
     }
+
+    @Test fun chipRatesKeepUnitsAndFitSevenCharacters() {
+        assertEquals("0B/s", formatChipRate(0.0))
+        assertEquals("340KB/s", formatChipRate(340_000.0))
+        assertEquals("1.2MB/s", formatChipRate(1_200_000.0))
+        assertEquals("1.0MB/s", formatChipRate(999_600.0))
+        for (value in listOf(999.0, 9_960.0, 999_000.0, 999_000_000.0, 1e12, Double.MAX_VALUE)) {
+            assertTrue(formatChipRate(value).length <= 7)
+        }
+        assertEquals("", formatChipRate(Double.NaN))
+        assertEquals("", formatChipRate(-1.0))
+    }
 }

@@ -55,3 +55,9 @@ fun formatBytes(bytes: Double): String {
     } else String.format(Locale.getDefault(), "%.0f", value)
     return "$number ${units[unit]}"
 }
+
+/** Keep byte-based units explicit within the status chip's seven-character budget. */
+fun formatChipRate(bytesPerSecond: Double): String {
+    if (!bytesPerSecond.isFinite() || bytesPerSecond < 0) return ""
+    return (formatBytes(bytesPerSecond).replace(" ", "") + "/s").takeIf { it.length <= 7 } ?: ""
+}

@@ -39,7 +39,8 @@ object LiveNotification {
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val unpin = PendingIntent.getBroadcast(context, 0, Intent(context, UnpinReceiver::class.java), PendingIntent.FLAG_IMMUTABLE)
         val fresh = SystemClock.elapsedRealtime() - snapshot.sampledElapsed in 0..30_000
-        val speed = snapshot.rate?.takeIf { fresh }?.let {
+        val rate = snapshot.rate?.takeIf { fresh }
+        val speed = rate?.let {
             context.getString(R.string.notification_speed, formatBytes(it.rx), formatBytes(it.tx))
         } ?: context.getString(R.string.notification_waiting)
         val interactive = context.getSystemService(PowerManager::class.java).isInteractive
@@ -64,7 +65,7 @@ object LiveNotification {
             .setStyle(Notification.BigTextStyle().bigText("$totals\n$times"))
             .setSubText(context.getString(R.string.app_name))
             .setShowWhen(false)
-            .setShortCriticalText("")
+            .setShortCriticalText(if (interactive && !resume && rate != null) formatChipRate(rate.rx) else "")
             .setOngoing(!resume)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
