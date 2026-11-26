@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Both arrows stay within the central adaptive-icon safe zone. -->
+    <path android:pathData="M40,28C43,28 45,30 45,33V58H51C53.7,58 54.8,61 52.8,63L42.8,73C41.2,74.6 38.8,74.6 37.2,73L27.2,63C25.2,61 26.3,58 29,58H35V33C35,30 37,28 40,28Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear"
+                android:startX="40" android:startY="28" android:endX="40" android:endY="75"
+                android:startColor="#B1FFDB" android:endColor="#52E4A8" />
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#F4FFF8"
+        android:pathData="M68,80C65,80 63,78 63,75V50H57C54.3,50 53.2,47 55.2,45L65.2,35C66.8,33.4 69.2,33.4 70.8,35L80.8,45C82.8,47 81.7,50 79,50H73V75C73,78 71,80 68,80Z" />
+</vector>
