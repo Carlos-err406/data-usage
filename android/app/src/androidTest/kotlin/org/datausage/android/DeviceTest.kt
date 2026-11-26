@@ -27,7 +27,8 @@ class DeviceTest : InstrumentationTestCase() {
         assertEquals("Unpin", notification.actions.single().title.toString())
         assertTrue(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("420"))
         assertEquals("420MB", notification.extras.getCharSequence("android.shortCriticalText").toString())
-        assertTrue(notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains("delayed"))
+        assertEquals(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString(),
+            notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString())
     }
 
     fun testChipUsesOnlyAvailableCurrentDayMobileTotals() {

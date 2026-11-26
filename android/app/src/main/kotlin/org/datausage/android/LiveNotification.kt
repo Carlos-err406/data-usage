@@ -59,15 +59,13 @@ object LiveNotification {
             snapshot.totalsFailed -> R.string.notification_totals_error
             else -> R.string.notification_totals_loading
         })
-        val times = context.getString(R.string.notification_times, clockTime(snapshot.sampledAt), clockTime(dailyTotals?.readAt ?: 0))
         val chipText = if (resume) "" else dailyTotals?.let { formatChipTotal(it.mobile) } ?: ""
         return Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_usage)
             .setColor(context.getColor(R.color.accent))
             .setContentTitle(title)
             .setContentText(totals)
-            .setStyle(Notification.BigTextStyle().bigText("$totals\n$times\n${context.getString(R.string.chip_explanation)}\n${context.getString(R.string.speed_delay)}"))
-            .setSubText(context.getString(R.string.app_name))
+            .setStyle(Notification.BigTextStyle().bigText(totals))
             .setShowWhen(false)
             .setShortCriticalText(chipText)
             .setOngoing(!resume)
