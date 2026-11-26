@@ -49,26 +49,24 @@ object LiveNotification {
             !interactive -> context.getString(R.string.notification_last_sample, speed)
             else -> speed
         }
-        val totals = snapshot.totals?.takeIf { it.day == dayStart(System.currentTimeMillis()) }?.let {
+        val dailyTotals = snapshot.totals?.takeIf {
+            snapshot.access && !snapshot.totalsFailed && it.day == dayStart(System.currentTimeMillis())
+        }
+        val totals = dailyTotals?.let {
             context.getString(R.string.notification_totals, formatBytes(it.mobile.toDouble()), formatBytes(it.wifi.toDouble()))
         } ?: context.getString(when {
             !snapshot.access -> R.string.notification_no_totals
             snapshot.totalsFailed -> R.string.notification_totals_error
             else -> R.string.notification_totals_loading
         })
-        val times = context.getString(R.string.notification_times, clockTime(snapshot.sampledAt), clockTime(snapshot.totals?.readAt ?: 0))
-        val chipRate = snapshot.chipRate?.takeIf { fresh && interactive && !resume }
-        val chipText = when {
-            chipRate == null -> ""
-            chipRate.rx == 0.0 && chipRate.tx == 0.0 -> context.getString(R.string.chip_idle)
-            else -> formatChipRate(chipRate.rx)
-        }
+        val times = context.getString(R.string.notification_times, clockTime(snapshot.sampledAt), clockTime(dailyTotals?.readAt ?: 0))
+        val chipText = if (resume) "" else dailyTotals?.let { formatChipTotal(it.mobile) } ?: ""
         return Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_usage)
             .setColor(context.getColor(R.color.accent))
             .setContentTitle(title)
             .setContentText(totals)
-            .setStyle(Notification.BigTextStyle().bigText("$totals\n$times\n${context.getString(R.string.chip_explanation)}"))
+            .setStyle(Notification.BigTextStyle().bigText("$totals\n$times\n${context.getString(R.string.chip_explanation)}\n${context.getString(R.string.speed_delay)}"))
             .setSubText(context.getString(R.string.app_name))
             .setShowWhen(false)
             .setShortCriticalText(chipText)

@@ -6,30 +6,6 @@ import java.time.Instant
 import java.time.ZoneId
 
 class MeasurementTest {
-    @Test fun rollingRateKeepsBurstsVisibleThenReturnsToZero() {
-        val sampler = TrafficSampler(windowMillis = 10_000)
-        assertNull(sampler.sample(0, 0, 0))
-        assertEquals(1_000_000.0, sampler.sample(2_000_000, 0, 2_000)!!.rx, 0.01)
-        assertEquals(500_000.0, sampler.sample(2_000_000, 0, 4_000)!!.rx, 0.01)
-        sampler.sample(2_000_000, 0, 6_000)
-        sampler.sample(2_000_000, 0, 8_000)
-        assertEquals(200_000.0, sampler.sample(2_000_000, 0, 10_000)!!.rx, 0.01)
-        assertEquals(0.0, sampler.sample(2_000_000, 0, 12_000)!!.rx, 0.01)
-    }
-
-    @Test fun rollingRateWeightsElapsedTimeAndDiscardsBrokenBaselines() {
-        val sampler = TrafficSampler(windowMillis = 10_000)
-        sampler.sample(0, 0, 0)
-        sampler.sample(1_000, 2_000, 1_000)
-        assertEquals(100.0, sampler.sample(1_000, 2_000, 10_000)!!.rx, 0.01)
-        assertNull(sampler.sample(100, 100, 11_000))
-        assertEquals(100.0, sampler.sample(200, 200, 12_000)!!.rx, 0.01)
-        assertNull(sampler.sample(10_000, 10_000, 50_000))
-        assertEquals(0.0, sampler.sample(10_000, 10_000, 52_000)!!.rx, 0.01)
-        assertNull(sampler.sample(-1, -1, 53_000))
-        assertNull(sampler.sample(20_000, 20_000, 54_000))
-    }
-
     @Test fun ratesUseElapsedTimeAndResetAcrossGaps() {
         val sampler = TrafficSampler()
         assertNull(sampler.sample(100, 200, 1_000))
@@ -77,15 +53,14 @@ class MeasurementTest {
         assertEquals("—", formatBytes(-1.0))
     }
 
-    @Test fun chipRatesKeepUnitsAndFitSevenCharacters() {
-        assertEquals("0B/s", formatChipRate(0.0))
-        assertEquals("340KB/s", formatChipRate(340_000.0))
-        assertEquals("1.2MB/s", formatChipRate(1_200_000.0))
-        assertEquals("1.0MB/s", formatChipRate(999_600.0))
-        for (value in listOf(999.0, 9_960.0, 999_000.0, 999_000_000.0, 1e12, Double.MAX_VALUE)) {
-            assertTrue(formatChipRate(value).length <= 7)
+    @Test fun chipTotalsKeepUnitsAndFitSevenCharacters() {
+        assertEquals("0B", formatChipTotal(0))
+        assertEquals("340KB", formatChipTotal(340_000))
+        assertEquals("1.2GB", formatChipTotal(1_200_000_000))
+        assertEquals("1.0MB", formatChipTotal(999_600))
+        for (value in listOf(999L, 9_960L, 999_000L, 999_000_000L, 1_000_000_000_000L, Long.MAX_VALUE)) {
+            assertTrue(formatChipTotal(value).length <= 7)
         }
-        assertEquals("", formatChipRate(Double.NaN))
-        assertEquals("", formatChipRate(-1.0))
+        assertEquals("", formatChipTotal(-1))
     }
 }

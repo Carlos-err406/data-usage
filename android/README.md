@@ -14,7 +14,8 @@ Opening the app alone never pins it. Unpin, notification dismissal (when Android
 ## Measurements and battery behavior
 
 - Speed uses public `TrafficStats` RX/TX counter deltas and monotonic elapsed time. It combines available device interfaces; it is not a per-transport speed meter. Unsupported counters, resets, and gaps over 30 seconds establish a new baseline.
-- The status-bar pill shows download speed averaged over approximately ten seconds, so short bursts remain readable. It shows `Idle` when that window has no received or sent traffic. The dashboard and notification title retain the immediate sample; unavailable or sleeping samples do not show a chip speed.
+- The status-bar pill shows today's mobile-data total (download + upload), including while the screen is off. Without a valid current-day total it falls back to the notification icon. It never substitutes a speed, yesterday's usage, or a fabricated zero. Totals can lag Android's accounting.
+- The dashboard and notification retain reported download/upload rates and explain that hotspot speeds may be delayed. An unchanged counter is not proof of inactivity: Android's offload accounting can return stale hotspot statistics, then catch up in batches. No `Idle` label or smoothed speed is shown in the pill.
 - Daily totals come from `NetworkStatsManager`, queried off the UI thread from local midnight to now. Mobile includes all SIMs. New results replace old snapshots; live bytes are never added to Android's totals.
 - Totals refresh on dashboard entry and at most once per minute during continuous monitoring. Android accounting can lag. Both sample time and totals-read time are displayed. Permission failures are unavailable values, never fabricated zero usage.
 - Sampling is approximately every two seconds while interactive and every fifteen seconds otherwise. There is no wake lock. Android can delay work during sleep; noninteractive notifications label speeds as the last sample. No exact background cadence or battery-life claim is made.
@@ -51,5 +52,9 @@ Tested on a Samsung Galaxy S23 FE (SM-S711U1), Android 16 / API 36, on 2026-11-2
 API 37 runtime, a full reboot, extended Doze, VPN/tethering attribution, transport switching, TalkBack, and controlled battery measurements remain unverified. These limits apply to automatic restoration and accounting coverage; the observed live notification works on the tested phone. The automated stopped-boot check invokes the receiver with pinned intent cleared; it is not a real reboot test.
 
 The five device tests passed with Usage Access denied and granted. One granted-access run intermittently failed the persisted Unpin-state assertion; its isolated rerun and two subsequent complete runs passed. The cause is unresolved, so further lifecycle testing is still warranted.
+
+The daily-total pill update passed six unit tests, lint/build, and six device tests with Usage Access granted. Notification checks cover the mobile total, missing/revoked access, failed reads, midnight rollover, a real zero, and paused monitoring.
+
+A passive hotspot investigation on the same phone found live BPF forwarding counters advancing while the cached provider counters remained unchanged. A temporary probe running with the app's permissions could not read `/proc/net/dev` or the cellular interface's `/sys/class/net/.../statistics/{rx,tx}_bytes` files (`EACCES`). Public mobile and per-interface RX APIs returned matching readings; no fresher supported source was established. The probe was removed. No speed tests, generated downloads, root access, or networking-setting changes were used. See Android's [cached offload accounting implementation](https://android.googlesource.com/platform/packages/modules/Connectivity/+/75cd08977dce9f5a9bb24846743860e1ed8f0b01/service-t/src/com/android/server/net/NetworkStatsService.java#2239).
 
 Android CI builds both APKs and runs unit tests/lint independently of the existing macOS checks.

@@ -1,10 +1,10 @@
 <resources>
-    <string name="chip_idle">Idle</string>
-    <string name="chip_explanation">Status bar: recent download average (about 10 seconds).</string>
+    <string name="chip_explanation">Status bar: today’s mobile data (download + upload).</string>
+    <string name="speed_delay">Speeds may be delayed during hotspot use. Zero does not necessarily mean no traffic.</string>
     <string name="app_name">Data Usage</string>
     <string name="eyebrow">YOUR CONNECTION, AT A GLANCE</string>
     <string name="title">Data Usage</string>
-    <string name="live_speed">Live speed</string>
+    <string name="live_speed">Reported speed</string>
     <string name="download">Download</string>
     <string name="upload">Upload</string>
     <string name="today">Today</string>
@@ -21,7 +21,7 @@
     <string name="totals_error">Today’s usage is unavailable. Open Usage Access settings to check access, then return to retry.</string>
     <string name="totals_updated">Totals read at %1$s · Android’s accounting may lag.</string>
     <string name="speed_waiting">Measuring speed…</string>
-    <string name="speed_updated">Sampled at %1$s</string>
+    <string name="speed_updated">Sampled at %1$s · hotspot speeds may be delayed.</string>
     <string name="pinned">Monitoring in the background</string>
     <string name="unpinned">Monitoring while this screen is open</string>
     <string name="resume">Resume pinned monitoring</string>
@@ -32,7 +32,7 @@
     <string name="promotion_off">Enable live notifications for the Now Bar. The regular notification works too.</string>
     <string name="privacy_note">On-device only. Mobile includes all SIMs. Speeds cover device network counters; totals use Android’s separate mobile and Wi-Fi records. Updates slow while the screen is off and may pause during sleep.</string>
     <string name="channel">Live network usage</string>
-    <string name="notification_speed">↓ %1$s/s  ↑ %2$s/s</string>
+    <string name="notification_speed">Reported · ↓ %1$s/s  ↑ %2$s/s</string>
     <string name="notification_waiting">Measuring network speed</string>
     <string name="notification_totals">Today · Mobile %1$s · Wi-Fi %2$s</string>
     <string name="notification_no_totals">Daily totals need Usage Access</string>

@@ -32,7 +32,6 @@ class UsageMonitor private constructor(private val context: Context) {
     private val reader = Executors.newSingleThreadExecutor()
     private val listeners = linkedSetOf<(UsageSnapshot) -> Unit>()
     private var sampler = TrafficSampler()
-    private var chipSampler = TrafficSampler(windowMillis = 10_000)
     private val totals = TotalsCache()
     private var generation = 0
     private var querying = false
@@ -45,7 +44,6 @@ class UsageMonitor private constructor(private val context: Context) {
         listeners.add(listener)
         if (start) {
             sampler = TrafficSampler()
-            chipSampler = TrafficSampler(windowMillis = 10_000)
             generation++
             lastQueryElapsed = -60_000L
             handler.post(tick)
@@ -59,7 +57,7 @@ class UsageMonitor private constructor(private val context: Context) {
             generation++
             querying = false
             handler.removeCallbacks(tick)
-            snapshot = snapshot.copy(rate = null, chipRate = null, sampledAt = 0, sampledElapsed = 0)
+            snapshot = snapshot.copy(rate = null, sampledAt = 0, sampledElapsed = 0)
         }
     }
 
@@ -88,7 +86,6 @@ class UsageMonitor private constructor(private val context: Context) {
             val tx = TrafficStats.getTotalTxBytes()
             snapshot = snapshot.copy(
                 rate = sampler.sample(rx, tx, elapsed),
-                chipRate = chipSampler.sample(rx, tx, elapsed),
                 sampledAt = now, sampledElapsed = elapsed, totals = totals.forDay(day), access = access,
                 totalsFailed = access && snapshot.totalsFailed,
             )

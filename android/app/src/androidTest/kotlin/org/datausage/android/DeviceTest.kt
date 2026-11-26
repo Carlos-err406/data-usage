@@ -26,6 +26,23 @@ class DeviceTest : InstrumentationTestCase() {
         assertNotNull(notification.deleteIntent)
         assertEquals("Unpin", notification.actions.single().title.toString())
         assertTrue(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString().contains("420"))
+        assertEquals("420MB", notification.extras.getCharSequence("android.shortCriticalText").toString())
+        assertTrue(notification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString().contains("delayed"))
+    }
+
+    fun testChipUsesOnlyAvailableCurrentDayMobileTotals() {
+        val now = System.currentTimeMillis()
+        val snapshot = UsageSnapshot(totals = DailyTotals(1_200_000_000, 900_000_000, dayStart(now), now), access = true)
+        fun chip(value: UsageSnapshot, resume: Boolean = false) =
+            LiveNotification.build(context, value, resume).extras.getCharSequence("android.shortCriticalText").toString()
+        // A daily total does not depend on a fresh speed sample or a lit screen.
+        assertEquals("1.2GB", chip(snapshot))
+        assertEquals("", chip(snapshot.copy(access = false)))
+        assertEquals("", chip(snapshot.copy(totalsFailed = true)))
+        assertEquals("", chip(snapshot.copy(totals = null)))
+        assertEquals("", chip(snapshot.copy(totals = snapshot.totals!!.copy(day = dayStart(now) - 86_400_000))))
+        assertEquals("", chip(snapshot, resume = true))
+        assertEquals("0B", chip(snapshot.copy(totals = snapshot.totals!!.copy(mobile = 0))))
     }
 
     fun testDashboardShowsUnavailableTotalsWithoutAccess() {
