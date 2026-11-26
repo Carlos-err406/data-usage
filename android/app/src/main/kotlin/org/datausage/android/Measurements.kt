@@ -14,17 +14,23 @@ data class UsageSnapshot(
     val totals: DailyTotals? = null,
     val access: Boolean = false,
     val totalsFailed: Boolean = false,
+    val chipRate: Rate? = null,
 )
 
-class TrafficSampler {
-    private var previous: Triple<Long, Long, Long>? = null
+class TrafficSampler(private val windowMillis: Long = 0) {
+    private val samples = ArrayDeque<Triple<Long, Long, Long>>()
 
     fun sample(rx: Long, tx: Long, elapsed: Long): Rate? {
-        val old = previous
-        previous = if (rx < 0 || tx < 0) null else Triple(rx, tx, elapsed)
-        if (previous == null || old == null) return null
+        val previous = samples.lastOrNull()
+        if (rx < 0 || tx < 0) { samples.clear(); return null }
+        if (previous != null && (elapsed <= previous.third || elapsed - previous.third > 30_000 ||
+                rx < previous.first || tx < previous.second)) samples.clear()
+        samples.addLast(Triple(rx, tx, elapsed))
+        // Keep the baseline immediately before the requested window boundary.
+        while (samples.size > 2 && samples[1].third <= elapsed - windowMillis) samples.removeFirst()
+        if (samples.size < 2) return null
+        val old = samples.first()
         val interval = elapsed - old.third
-        if (interval <= 0 || interval > 30_000 || rx < old.first || tx < old.second) return null
         return Rate((rx - old.first) * 1000.0 / interval, (tx - old.second) * 1000.0 / interval)
     }
 }

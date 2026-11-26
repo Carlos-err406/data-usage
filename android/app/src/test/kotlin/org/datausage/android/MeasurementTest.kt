@@ -6,6 +6,30 @@ import java.time.Instant
 import java.time.ZoneId
 
 class MeasurementTest {
+    @Test fun rollingRateKeepsBurstsVisibleThenReturnsToZero() {
+        val sampler = TrafficSampler(windowMillis = 10_000)
+        assertNull(sampler.sample(0, 0, 0))
+        assertEquals(1_000_000.0, sampler.sample(2_000_000, 0, 2_000)!!.rx, 0.01)
+        assertEquals(500_000.0, sampler.sample(2_000_000, 0, 4_000)!!.rx, 0.01)
+        sampler.sample(2_000_000, 0, 6_000)
+        sampler.sample(2_000_000, 0, 8_000)
+        assertEquals(200_000.0, sampler.sample(2_000_000, 0, 10_000)!!.rx, 0.01)
+        assertEquals(0.0, sampler.sample(2_000_000, 0, 12_000)!!.rx, 0.01)
+    }
+
+    @Test fun rollingRateWeightsElapsedTimeAndDiscardsBrokenBaselines() {
+        val sampler = TrafficSampler(windowMillis = 10_000)
+        sampler.sample(0, 0, 0)
+        sampler.sample(1_000, 2_000, 1_000)
+        assertEquals(100.0, sampler.sample(1_000, 2_000, 10_000)!!.rx, 0.01)
+        assertNull(sampler.sample(100, 100, 11_000))
+        assertEquals(100.0, sampler.sample(200, 200, 12_000)!!.rx, 0.01)
+        assertNull(sampler.sample(10_000, 10_000, 50_000))
+        assertEquals(0.0, sampler.sample(10_000, 10_000, 52_000)!!.rx, 0.01)
+        assertNull(sampler.sample(-1, -1, 53_000))
+        assertNull(sampler.sample(20_000, 20_000, 54_000))
+    }
+
     @Test fun ratesUseElapsedTimeAndResetAcrossGaps() {
         val sampler = TrafficSampler()
         assertNull(sampler.sample(100, 200, 1_000))

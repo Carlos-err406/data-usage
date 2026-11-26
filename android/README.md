@@ -14,6 +14,7 @@ Opening the app alone never pins it. Unpin, notification dismissal (when Android
 ## Measurements and battery behavior
 
 - Speed uses public `TrafficStats` RX/TX counter deltas and monotonic elapsed time. It combines available device interfaces; it is not a per-transport speed meter. Unsupported counters, resets, and gaps over 30 seconds establish a new baseline.
+- The status-bar pill shows download speed averaged over approximately ten seconds, so short bursts remain readable. It shows `Idle` when that window has no received or sent traffic. The dashboard and notification title retain the immediate sample; unavailable or sleeping samples do not show a chip speed.
 - Daily totals come from `NetworkStatsManager`, queried off the UI thread from local midnight to now. Mobile includes all SIMs. New results replace old snapshots; live bytes are never added to Android's totals.
 - Totals refresh on dashboard entry and at most once per minute during continuous monitoring. Android accounting can lag. Both sample time and totals-read time are displayed. Permission failures are unavailable values, never fabricated zero usage.
 - Sampling is approximately every two seconds while interactive and every fifteen seconds otherwise. There is no wake lock. Android can delay work during sleep; noninteractive notifications label speeds as the last sample. No exact background cadence or battery-life claim is made.

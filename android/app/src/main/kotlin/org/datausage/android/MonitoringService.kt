@@ -54,7 +54,8 @@ class MonitoringService : Service() {
         if (MonitoringPreferences(this).pinned && LiveNotification.allowed(this)) {
             val notification = LiveNotification.build(this, snapshot)
             val key = notification.extras.getCharSequence("android.title").toString() +
-                notification.extras.getCharSequence("android.bigText").toString()
+                notification.extras.getCharSequence("android.bigText").toString() +
+                notification.extras.getString("android.shortCriticalText")
             if (key != lastContent) {
                 LiveNotification.manager(this).notify(LiveNotification.ID, notification)
                 lastContent = key

@@ -57,15 +57,21 @@ object LiveNotification {
             else -> R.string.notification_totals_loading
         })
         val times = context.getString(R.string.notification_times, clockTime(snapshot.sampledAt), clockTime(snapshot.totals?.readAt ?: 0))
+        val chipRate = snapshot.chipRate?.takeIf { fresh && interactive && !resume }
+        val chipText = when {
+            chipRate == null -> ""
+            chipRate.rx == 0.0 && chipRate.tx == 0.0 -> context.getString(R.string.chip_idle)
+            else -> formatChipRate(chipRate.rx)
+        }
         return Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_usage)
             .setColor(context.getColor(R.color.accent))
             .setContentTitle(title)
             .setContentText(totals)
-            .setStyle(Notification.BigTextStyle().bigText("$totals\n$times"))
+            .setStyle(Notification.BigTextStyle().bigText("$totals\n$times\n${context.getString(R.string.chip_explanation)}"))
             .setSubText(context.getString(R.string.app_name))
             .setShowWhen(false)
-            .setShortCriticalText(if (interactive && !resume && rate != null) formatChipRate(rate.rx) else "")
+            .setShortCriticalText(chipText)
             .setOngoing(!resume)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
