@@ -94,6 +94,12 @@ gateway answers ARP the menu shows *Identifying network…* rather than offering
 pin, because a key derived from the gateway IP would change to the MAC moments
 later and orphan the pin.
 
+macOS 27 hides the ARP table from non-Apple processes, so there the key is the
+DHCP lease instead: router, subnet mask and DHCP server. Two networks configured
+identically would share it, but a home router and a phone hotspot don't. A
+network without DHCP (a static IP) can't be pinned on macOS 27. Pins made on an
+earlier macOS were keyed on the MAC, so make them again after upgrading.
+
 ## Which interfaces are counted
 
 Only links `Network.framework` reports as physical: Wi-Fi, Ethernet, cellular.
