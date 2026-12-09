@@ -106,6 +106,8 @@
   .chart .line { fill: none; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
   .chart .guide { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 2 2; opacity: 0; }
   .chart .dot { stroke: var(--panel); stroke-width: 1.5; opacity: 0; }
+  .chart .cap-line { stroke: var(--dim); stroke-width: 1; fill: none; opacity: .75; }
+  .chart .cap-label { fill: var(--dim); font-size: 9px; stroke: var(--panel); stroke-width: 3px; paint-order: stroke; }
   /* Transparent columns over the plot, one per period, carry the hover. */
   .chart .hits { position: absolute; inset: 0; display: flex; }
   .chart .hits div { flex: 1 1 0; }
@@ -183,6 +185,10 @@
   /* Padded out by the rows' own overhang, so scrolling clips no hover. */
   #sheet .apps { height: auto; flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -5px; padding: 0 5px; }
 
+  #throttle { color: #ff9500; display: inline-flex; vertical-align: middle; margin-left: 5px; }
+  #throttle[hidden] { display: none; }
+  #throttle svg { width: 16px; height: 12px; fill: currentColor; }
+
   footer {
     display: flex; justify-content: space-between; gap: 12px;
     margin-top: 10px; padding: 0 2px;
@@ -247,7 +253,7 @@
 </div>
 
 <div class="card">
-  <div class="cap"><b>Live</b><span class="r num" id="cap-l"></span></div>
+  <div class="cap"><b>Live <span id="throttle" hidden role="img" aria-label="Throttling on"><svg viewBox="0 0 24 16" aria-hidden="true"><path d="M4 10a7 7 0 0 1 14 0H4Zm14-4a3 3 0 1 1 3 4h-2V7ZM3 10h16v2H3Zm2 2h3v3H5Zm9 0h3v3h-3ZM1 9l3 1v2l-3-1Z"/></svg></span></b><span class="r num" id="cap-l"></span></div>
   <div class="plot fixed" style="height:60px"><div class="grid"></div><div class="chart" id="live"></div></div>
   <div class="axis ends"><span id="live-from"></span><span>now</span></div>
 </div>
@@ -284,12 +290,13 @@ let HIGHLIGHT = null;
 // The app clicked to stay on the history chart, shown whenever none is hovered.
 let PINNED = null;
 let LIVE  = "__LIVE__";
+let THROTTLE = "__THROTTLE__";
 
 // Loaded by poll() as a hidden frame, this page is only a courier: it hands
 // its data to the page that loaded it, and draws nothing.
 const COURIER = window.parent !== window;
 if (COURIER) {
-  parent.postMessage({dataUsage: {LINK, RANGES, ICONS, APPNOW, APPSFROM, LIVE}}, "*");
+  parent.postMessage({dataUsage: {LINK, RANGES, ICONS, APPNOW, APPSFROM, LIVE, THROTTLE}}, "*");
 }
 const APP_ROWS = 5;
 const CLASSES = [["mobile","Mobile"],["wifi","Wi-Fi"],["wired","Ethernet"]];
@@ -475,7 +482,39 @@ function scale(chart, peak, low) {
 // Throughput over the last few minutes. Each tick's bytes are spread evenly
 // over the seconds it covered, so the line steps: a refresh that came late
 // shows as one wide step at the average, not as a spike.
+function liveCaps(throttle) {
+  if (!throttle) return [];
+  // Shaping uses decimal Kbit/s; the live chart measures bytes per second.
+  const caps = [["↓", throttle.down], ["↑", throttle.up]]
+    .filter(([, rate]) => rate > 0)
+    .map(([direction, rate]) => ({direction, rate: rate * 125}));
+  if (caps.length === 2 && caps[0].rate === caps[1].rate) {
+    return [{direction: "↓↑", rate: caps[0].rate}];
+  }
+  return caps;
+}
+
+function capLines(caps, y, W, H) {
+  return caps.map(({direction, rate}, i) => {
+    const cy = y(rate), right = i === 1;
+    const label = `${direction} cap ${tickFmt(rate)}/s`;
+    // Opposite ends keep distinct limits readable even when their lines are
+    // close together. The label's halo separates it from traffic beneath it.
+    return `<g class="cap-reference"><title>Current ${esc(label)}</title>` +
+      `<line class="cap-line" x1="0" x2="${W}" y1="${f1(cy)}" y2="${f1(cy)}" stroke-dasharray="${direction === "↑" ? "2 3" : "6 3"}"/>` +
+      `<text class="cap-label" x="${right ? W - 3 : 3}" y="${f1(Math.max(9, Math.min(H - 3, cy - 4)))}" text-anchor="${right ? "end" : "start"}">${esc(label)}</text></g>`;
+  }).join("");
+}
+
 function drawLive() {
+  const badge = el("throttle");
+  badge.hidden = !THROTTLE;
+  if (THROTTLE) {
+    const rate = n => n === 0 ? "unlimited" : n >= 1000 ? `${n / 1000} Mbit/s` : `${n} Kbit/s`;
+    const text = `Throttling on: ↓ ${rate(THROTTLE.down)}, ↑ ${rate(THROTTLE.up)}, +${THROTTLE.latency} ms, ${THROTTLE.loss}% loss`;
+    badge.title = text;
+    badge.setAttribute("aria-label", text);
+  }
   const chart = el("live");
   const {now, secs, k: linkClass, pts} = LIVE;
   const from = now - secs;
@@ -491,8 +530,11 @@ function drawLive() {
   const W = chart.clientWidth, H = chart.clientHeight;
   // A floor under the peak, so an idle link draws a flat line at the bottom
   // rather than blowing a few bytes up to full height.
-  const peak = Math.max(10e3, ...steps.map(s => Math.max(s.rx, s.tx)));
-  const low = Math.min(peak, ...steps.flatMap(s => [s.rx, s.tx]).filter(v => v > 0));
+  const caps = liveCaps(THROTTLE);
+  // Keep current limits visible even while idle, with room for their labels.
+  // Traffic above a cap still expands the scale and remains visible.
+  const peak = Math.max(10e3, ...caps.map(c => c.rate * 1.15), ...steps.map(s => Math.max(s.rx, s.tx)));
+  const low = Math.min(peak, ...caps.map(c => c.rate), ...steps.flatMap(s => [s.rx, s.tx]).filter(v => v > 0));
   const y = scale(chart, peak, low);
   const x = t => (t - from) / secs * W;
 
@@ -527,6 +569,7 @@ function drawLive() {
            `<path class="line" d="${trace(r, "rx")}" style="stroke:var(--${r.k})"/>`;
   }
   for (const r of runs) svg += `<path class="up" d="${trace(r, "tx")}" style="stroke:var(--${r.k})"/>`;
+  svg += capLines(caps, y, W, H);
   svg += `<line class="guide" y1="0" y2="${H}"/>` +
     `<circle class="dot" data-d="rx" r="3"/><circle class="dot" data-d="tx" r="2.5"/>`;
   chart.innerHTML = svg + `</svg>`;
@@ -950,7 +993,7 @@ function receive(e) {
   const changed = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
   const charts = changed(d.RANGES, RANGES);
   const appsChanged = charts || changed(d.APPNOW, APPNOW) || changed(d.ICONS, ICONS);
-  ({LINK, RANGES, ICONS, APPNOW, APPSFROM, LIVE} = d);
+  ({LINK, RANGES, ICONS, APPNOW, APPSFROM, LIVE, THROTTLE} = d);
   head();
   // Only the live chart has no hover. The others are left alone while a
   // tooltip is up, so it never describes a chart redrawn under it; they catch

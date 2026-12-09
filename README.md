@@ -245,10 +245,17 @@ the top level of the menu.
 | Very bad network | 1 Mbit    | 1 Mbit    | 1000 ms       | 10%  |
 | Offline          | unlimited | unlimited | 0             | 100% |
 
-Choose **Throttle → Customize…** to edit download and upload limits (Kbit/s),
+Choose **Throttle → Customize…** to edit download and upload limits,
 added round-trip latency (ms), and packet loss (% in each direction). The editor
 starts with the active settings, or your last custom settings when throttling is
 off. Click **Apply** to change the connection; **Cancel** leaves it alone.
+Each speed has a unit selector: Kbit/s, Mbit/s, KB/s, or MB/s. Switching units
+converts the value without changing the limit; your unit choices are remembered.
+Rates use decimal units (1 KB/s = 8 Kbit/s), in steps of 1 Kbit/s.
+The main view also shows a small tortoise beside **Live** while throttling; hover
+over it to see the active limits.
+The live chart marks current bandwidth caps with dashed lines in bytes per second.
+Equal download and upload caps share one line; unlimited directions have none.
 Use 0 for unlimited bandwidth or no added latency/loss. At least one limit must
 be nonzero; use **Stop throttling** to remove all limits.
 

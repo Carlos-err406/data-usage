@@ -510,7 +510,22 @@ pub fn html(store: &Store, link: Option<&str>, class: Option<Class>) -> String {
                 .map_or("null".into(), |h| h.to_string()),
         )
         .replace("\"__LIVE__\"", &live_json(store, now, class))
+        .replace(
+            "\"__THROTTLE__\"",
+            &throttle_json(crate::throttle::current().as_ref()),
+        )
         .replace("\"__LINK__\"", &link_json)
+}
+
+fn throttle_json(active: Option<&crate::throttle::Active>) -> String {
+    let Some(active) = active else {
+        return "null".into();
+    };
+    let s = active.shape;
+    format!(
+        "{{\"down\":{},\"up\":{},\"latency\":{},\"loss\":{}}}",
+        s.down, s.up, s.latency, s.loss
+    )
 }
 
 /// Write the page, but only when it differs — the menu re-renders every couple
@@ -537,6 +552,25 @@ pub fn write_if_changed(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn throttle_status_includes_limits_and_clears_when_off() {
+        assert_eq!(throttle_json(None), "null");
+        let active = crate::throttle::Active {
+            label: "custom".into(),
+            shape: crate::throttle::Shape {
+                down: 4000,
+                up: 0,
+                latency: 20,
+                loss: 0.25,
+            },
+            since: 0,
+        };
+        assert_eq!(
+            throttle_json(Some(&active)),
+            "{\"down\":4000,\"up\":0,\"latency\":20,\"loss\":0.25}"
+        );
+    }
 
     #[test]
     fn base64_matches_the_standard_alphabet_and_padding() {

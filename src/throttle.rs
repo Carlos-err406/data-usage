@@ -364,9 +364,43 @@ pub fn editor_initial() -> Shape {
 }
 
 pub fn apply_editor_values(input: &str) -> Result<(), String> {
-    apply("custom", parse_editor_values(input)?)?;
+    apply("custom", parse_editor_form(input)?)?;
     refresh_swiftbar();
     Ok(())
+}
+
+/// The editor accepts explicit bit/byte units; the helper and saved shape
+/// always use whole Kbit/s. Reject unrepresentable limits instead of silently
+/// turning a small positive speed into unlimited.
+fn parse_editor_form(input: &str) -> Result<Shape, String> {
+    let fields: Vec<_> = input.split('\t').map(str::trim).collect();
+    if fields.len() != 6 {
+        return Err("Expected four settings and two speed units.".into());
+    }
+    let speed = |value: &str, unit: &str| -> Result<u32, String> {
+        let multiplier = match unit {
+            "Kbit/s" => 1.0,
+            "Mbit/s" => 1000.0,
+            "KB/s" => 8.0,
+            "MB/s" => 8000.0,
+            _ => return Err("Choose a supported speed unit.".into()),
+        };
+        let rate = value.parse::<f64>().map_err(|_| "Enter a numeric speed.")? * multiplier;
+        if !rate.is_finite() || !(0.0..=100_000_000.0).contains(&rate) {
+            return Err("Speed must be between 0 and 100,000 Mbit/s.".into());
+        }
+        if (rate - rate.round()).abs() > 0.000001 {
+            return Err("Speed must be a multiple of 1 Kbit/s (0.125 KB/s).".into());
+        }
+        Ok(rate.round() as u32)
+    };
+    parse_editor_values(&format!(
+        "{}\t{}\t{}\t{}",
+        speed(fields[0], fields[1])?,
+        speed(fields[2], fields[3])?,
+        fields[4],
+        fields[5]
+    ))
 }
 
 fn off() -> Result<(), String> {
@@ -509,6 +543,39 @@ fn notify(title: &str, body: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editor_converts_bit_and_byte_units_without_losing_limits() {
+        for (value, unit) in [
+            ("4000", "Kbit/s"),
+            ("4", "Mbit/s"),
+            ("500", "KB/s"),
+            ("0.5", "MB/s"),
+        ] {
+            let shape = parse_editor_form(&format!("{value}\t{unit}\t0.5\tMB/s\t0\t0")).unwrap();
+            assert_eq!(
+                (shape.down, shape.up, shape.latency, shape.loss),
+                (4000, 4000, 0, 0.0)
+            );
+        }
+        assert_eq!(
+            parse_editor_form("0.125\tKB/s\t0\tMbit/s\t0\t0")
+                .unwrap()
+                .down,
+            1
+        );
+        for input in [
+            "0.01\tKB/s\t1\tKB/s\t0\t0",
+            "NaN\tKB/s\t1\tKB/s\t0\t0",
+            "-1\tKB/s\t1\tKB/s\t0\t0",
+            "100001\tMbit/s\t1\tKB/s\t0\t0",
+            "1\tKiB/s\t1\tKB/s\t0\t0",
+            "0\tKB/s\t0\tKB/s\t0\t0",
+            "1\tKB/s",
+        ] {
+            assert!(parse_editor_form(input).is_err(), "accepted {input:?}");
+        }
+    }
 
     #[test]
     fn editor_uses_kilobits_and_accepts_zero_latency() {
