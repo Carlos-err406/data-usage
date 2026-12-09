@@ -14,6 +14,8 @@ mod report;
 mod sampler;
 mod store;
 mod throttle;
+mod throttle_editor;
+mod title_image;
 mod units;
 
 use classify::Class;

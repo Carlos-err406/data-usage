@@ -231,7 +231,8 @@ usage is kept in hourly buckets.
 
 Right-click → **Throttle** slows the connection for every app, to see how
 something behaves on 3G, a bad hotel Wi-Fi, or no connection at all. While it's
-on, an orange tortoise leads the menu bar title and **Stop throttling** sits at
+on, a tiny tortoise sits above the download arrow without widening the menu bar
+title, and **Stop throttling** sits at
 the top level of the menu.
 
 | Preset           | Down      | Up        | Latency (RTT) | Loss |
@@ -244,7 +245,18 @@ the top level of the menu.
 | Very bad network | 1 Mbit    | 1 Mbit    | 1000 ms       | 10%  |
 | Offline          | unlimited | unlimited | 0             | 100% |
 
-Your own numbers work from the command line; see [Commands](#commands).
+Choose **Throttle → Customize…** to edit download and upload limits (Kbit/s),
+added round-trip latency (ms), and packet loss (% in each direction). The editor
+starts with the active settings, or your last custom settings when throttling is
+off. Click **Apply** to change the connection; **Cancel** leaves it alone.
+Use 0 for unlimited bandwidth or no added latency/loss. At least one limit must
+be nonzero; use **Stop throttling** to remove all limits.
+
+Successful custom changes are remembered in
+`~/Library/Application Support/data-usage/throttle-custom.tsv`.
+**Last custom** reapplies them, including after a reboot. Choosing a preset or
+stopping throttling preserves those saved values; nothing is enabled automatically.
+Custom CLI changes are remembered too; see [Commands](#commands).
 
 It uses dummynet, the kernel traffic shaper behind Apple's Network Link
 Conditioner. Shaping needs root, so `install.sh` copies a small helper to
@@ -332,6 +344,8 @@ data-usage throttle lte --loss 2         # a preset with an override
 data-usage throttle custom --down 1M --up 256K --latency 300
 data-usage throttle                      # what's throttled now
 data-usage throttle off
+data-usage throttle edit                 # open the custom settings editor
+data-usage throttle last                 # reapply the last custom settings
 ```
 
 ## Why a refresh plugin, not a streaming one

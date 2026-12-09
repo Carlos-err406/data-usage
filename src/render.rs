@@ -77,18 +77,15 @@ pub fn ensure_report(sampler: &mut Sampler) -> Option<String> {
 /// falls through to `showMenu()` if nothing fired. Right click still opens the
 /// menu, which is where the actions live.
 ///
-/// While throttling, an orange tortoise leads the title: a throttle left on by
-/// mistake looks exactly like a slow network, so it has to be hard to miss.
-/// It does widen the item, but only when throttling starts or stops.
+/// The tiny tortoise above the download arrow shares the title's fixed canvas.
+/// Both states use the same font, baseline, and width.
 pub fn title(rate: Rate, href: Option<&str>, throttle: Option<&throttle::Active>) -> String {
-    let mut out = format!(
-        "↓{} ↑{} | {BAR_FONT}",
+    let text = format!(
+        "↓{} ↑{}",
         units::padded_rate(rate.rx),
         units::padded_rate(rate.tx)
     );
-    if throttle.is_some() {
-        out.push_str(&format!(" sfimage=tortoise.fill sfcolor={THROTTLE_COLOR}"));
-    }
+    let mut out = image_title(&text, throttle.is_some());
     if let Some(url) = href {
         out.push_str(&format!(" href={url} {POPOVER}"));
     }
@@ -196,8 +193,22 @@ fn throttle_menu(s: &mut String, exe: &str) {
             action(p.key)
         );
     }
+    s.push_str("-----\n");
+    let _ = writeln!(s, "--Customize… | size=12 {}", action("edit"));
+    let saved = throttle::saved_custom();
+    if let Some(saved) = saved {
+        let checked = active
+            .as_ref()
+            .is_some_and(|a| a.label == "custom" && a.shape == saved);
+        let _ = writeln!(
+            s,
+            "--Last custom  {} | size=12 ansi=true checked={checked} {}",
+            ansi(DIM, &saved.summary()),
+            action("last")
+        );
+    }
     if let Some(a) = &active {
-        if a.label == "custom" {
+        if a.label == "custom" && saved != Some(a.shape) {
             s.push_str("-----\n");
             let _ = writeln!(
                 s,
@@ -212,5 +223,20 @@ fn throttle_menu(s: &mut String, exe: &str) {
 /// A first-run placeholder so the menu bar never looks broken. Same field
 /// widths as [`title`], so the item does not change size when data arrives.
 pub fn boot_title() -> String {
-    format!("↓{:>4} ↑{:>4} | {BAR_FONT}", "–", "–")
+    image_title(
+        &format!("↓{:>4} ↑{:>4}", "–", "–"),
+        throttle::current().is_some(),
+    )
+}
+
+fn image_title(text: &str, throttled: bool) -> String {
+    match crate::title_image::render(text, throttled) {
+        Some(image) => format!("| templateImage={image} width=80 height=22"),
+        // Keep speeds readable if native drawing is unavailable. Color signals
+        // the throttle without adding width in this fallback as well.
+        None => format!(
+            "{text} | {BAR_FONT}{}",
+            if throttled { " color=#FF9500" } else { "" }
+        ),
+    }
 }

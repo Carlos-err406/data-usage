@@ -282,7 +282,91 @@ fn apply(label: &str, s: Shape) -> Result<(), String> {
         &s.up.to_string(),
         &s.latency.to_string(),
         &pct(s.loss),
-    ])
+    ])?;
+    if label == "custom" {
+        save_custom(s)
+            .map_err(|e| format!("Throttling was applied, but could not be remembered: {e}"))?;
+    }
+    Ok(())
+}
+
+pub fn editor_values(s: Shape) -> String {
+    format!("{}\t{}\t{}\t{}", s.down, s.up, s.latency, pct(s.loss))
+}
+
+fn parse_editor_values(input: &str) -> Result<Shape, String> {
+    let fields: Vec<_> = input
+        .trim_end_matches('\n')
+        .split('\t')
+        .map(str::trim)
+        .collect();
+    if fields.len() != 4 {
+        return Err("Expected four throttle settings.".into());
+    }
+    let integer = |index: usize, name: &str, max: u32| -> Result<u32, String> {
+        fields[index]
+            .parse::<u32>()
+            .ok()
+            .filter(|n| *n <= max)
+            .ok_or_else(|| format!("{name} must be a whole number between 0 and {max}."))
+    };
+    let shape = Shape {
+        down: integer(0, "Download (Kbit/s)", 100_000_000)?,
+        up: integer(1, "Upload (Kbit/s)", 100_000_000)?,
+        latency: integer(2, "Added latency (ms)", 60_000)?,
+        loss: parse_pct(fields[3]).ok_or("Packet loss must be between 0 and 100%.")?,
+    };
+    if shape == Shape::NONE {
+        return Err("Set at least one limit, or use Stop throttling in the menu.".into());
+    }
+    Ok(shape)
+}
+
+pub fn saved_custom() -> Option<Shape> {
+    let text =
+        std::fs::read_to_string(crate::store::data_dir().join("throttle-custom.tsv")).ok()?;
+    parse_editor_values(&text).ok()
+}
+
+fn save_custom(shape: Shape) -> std::io::Result<()> {
+    save_custom_at(&crate::store::data_dir(), shape)
+}
+
+fn save_custom_at(dir: &std::path::Path, shape: Shape) -> std::io::Result<()> {
+    use std::io::Write;
+    std::fs::create_dir_all(dir)?;
+    let temp = dir.join(format!(".throttle-custom-{}.tmp", std::process::id()));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temp)?;
+    let result = (|| {
+        file.write_all(editor_values(shape).as_bytes())?;
+        file.sync_all()?;
+        std::fs::rename(&temp, dir.join("throttle-custom.tsv"))
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(temp);
+    }
+    result
+}
+
+pub fn editor_initial() -> Shape {
+    current()
+        .map(|a| a.shape)
+        .or_else(saved_custom)
+        .unwrap_or(Shape {
+            down: 500,
+            up: 500,
+            latency: 0,
+            loss: 0.0,
+        })
+}
+
+pub fn apply_editor_values(input: &str) -> Result<(), String> {
+    apply("custom", parse_editor_values(input)?)?;
+    refresh_swiftbar();
+    Ok(())
 }
 
 fn off() -> Result<(), String> {
@@ -295,6 +379,8 @@ const USAGE: &str = "\
 usage: data-usage throttle                      show the current state
        data-usage throttle <preset> [options]   apply a preset
        data-usage throttle custom <options>     apply your own numbers
+       data-usage throttle edit                 open the custom settings editor
+       data-usage throttle last                 reapply your last custom settings
        data-usage throttle off
        data-usage throttle presets
 
@@ -321,6 +407,17 @@ pub fn cli(args: &[String]) {
             return;
         }
         Some("off") => off(),
+        Some("edit") => {
+            if let Err(e) = crate::throttle_editor::open() {
+                eprintln!("data-usage throttle: {e}");
+                notify("Throttle editor", &e);
+                std::process::exit(1);
+            }
+            return;
+        }
+        Some("last") => saved_custom()
+            .ok_or_else(|| "No custom settings saved yet.".to_string())
+            .and_then(|s| apply("custom", s)),
         Some(first) => match parse_request(first, &args[1..]) {
             Ok((label, shape)) => apply(&label, shape),
             Err(e) => {
@@ -412,6 +509,71 @@ fn notify(title: &str, body: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn editor_uses_kilobits_and_accepts_zero_latency() {
+        let s = parse_editor_values("500\t500\t0\t0").unwrap();
+        assert_eq!(
+            s,
+            Shape {
+                down: 500,
+                up: 500,
+                latency: 0,
+                loss: 0.0
+            }
+        );
+        assert_eq!(parse_editor_values("0\t500\t0\t0").unwrap().down, 0);
+        assert_eq!(
+            parse_editor_values(" 500 \t500\t0\t0.125%").unwrap().loss,
+            0.13
+        );
+        for invalid in [
+            "0\t0\t0\t0",
+            "500\t500\t0",
+            "500K\t500\t0\t0",
+            "-1\t500\t0\t0",
+            "100000001\t500\t0\t0",
+            "500\t500\t60001\t0",
+            "500\t500\t0\tNaN",
+            "500\t500\t0\t101",
+            "\t500\t0\t0",
+        ] {
+            assert!(
+                parse_editor_values(invalid).is_err(),
+                "accepted {invalid:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn saved_custom_round_trips_and_replaces_atomically() {
+        let dir = std::env::temp_dir().join(format!(
+            "data-usage-custom-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let path = dir.join("throttle-custom.tsv");
+        for shape in [
+            PRESETS[1].shape,
+            Shape {
+                down: 500,
+                up: 500,
+                latency: 0,
+                loss: 0.25,
+            },
+        ] {
+            save_custom_at(&dir, shape).unwrap();
+            assert_eq!(
+                parse_editor_values(&std::fs::read_to_string(&path).unwrap()).unwrap(),
+                shape
+            );
+            assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn rates() {
