@@ -13,6 +13,7 @@ mod render;
 mod report;
 mod sampler;
 mod store;
+mod throttle;
 mod units;
 
 use classify::Class;
@@ -31,11 +32,12 @@ fn main() {
         Some("once") => cmd_once(),
         Some("status") => cmd_status(),
         Some("apps") => apps::run(),
+        Some("throttle") => throttle::cli(&std::env::args().skip(2).collect::<Vec<_>>()),
         Some("stream") | None => cmd_stream(),
         Some(other) => {
             eprintln!("unknown command: {other}");
             eprintln!(
-                "usage: data-usage [stream|once|status|set-class <iface> <mobile|wifi|wired|auto>]"
+                "usage: data-usage [stream|once|status|throttle …|set-class <iface> <mobile|wifi|wired|auto>]"
             );
             std::process::exit(2);
         }
@@ -87,7 +89,15 @@ fn cmd_stream() {
         n = n.wrapping_add(1);
 
         let mut out = std::io::stdout().lock();
-        let _ = writeln!(out, "{}", render::title(sampler.rate(), page.as_deref()));
+        let _ = writeln!(
+            out,
+            "{}",
+            render::title(
+                sampler.rate(),
+                page.as_deref(),
+                throttle::current().as_ref()
+            )
+        );
         let _ = writeln!(out, "---");
         let _ = out.write_all(dropdown.as_bytes());
         // Tells SwiftBar this menu is complete and the next one follows.
@@ -118,7 +128,14 @@ fn cmd_once() {
     }
     // The page has to exist before the title line can point at it.
     let href = render::ensure_report(&mut sampler);
-    println!("{}", render::title(sampler.rate(), href.as_deref()));
+    println!(
+        "{}",
+        render::title(
+            sampler.rate(),
+            href.as_deref(),
+            throttle::current().as_ref()
+        )
+    );
     println!("---");
     print!("{}", render::dropdown(&mut sampler, &exe_path()));
 }
