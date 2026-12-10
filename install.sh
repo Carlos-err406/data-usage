@@ -32,6 +32,24 @@ fi
 echo "Building..."
 cargo build --release --manifest-path "$SRC/Cargo.toml"
 
+# Older releases installed a network shaper. Release its active rules before
+# removing the helper and its sudo grant, while the old controls still work.
+legacy_helper=/usr/local/libexec/data-usage-throttle
+legacy_grant=/etc/sudoers.d/data-usage
+if [ -e "$legacy_helper" ] || [ -e "$legacy_grant" ]; then
+  echo "Removing the legacy network shaper..."
+  if [ -e /var/run/data-usage-throttle.state ] || [ -e /var/run/data-usage-throttle.token ]; then
+    # The old grant authorizes this helper alone. Ignore cached credentials.
+    sudo -kn "$legacy_helper" off
+  fi
+  sudo /bin/rm -f "$legacy_grant" "$legacy_helper"
+fi
+usage_dir="$HOME/Library/Application Support/data-usage"
+rm -f "$usage_dir/throttle-custom.tsv" "$usage_dir/throttle-editor.lock"
+if defaults read com.carlos.data-usage throttleSpeedUnits >/dev/null 2>&1; then
+  defaults delete com.carlos.data-usage throttleSpeedUnits
+fi
+
 # SwiftBar's plugin folder is configurable; ask it before guessing.
 PLUGIN_DIR="$(defaults read com.ameba.SwiftBar PluginDirectory 2>/dev/null || echo "$HOME/.config/swiftbar")"
 mkdir -p "$BIN_DIR" "$PLUGIN_DIR"
@@ -45,33 +63,9 @@ find "$PLUGIN_DIR" -maxdepth 1 -name 'datausage.*.sh' -delete 2>/dev/null || tru
 find "$PLUGIN_DIR" -maxdepth 1 -name 'Data Usage.*.sh' -delete 2>/dev/null || true
 install -m 755 "$SRC"/plugin/*.sh "$PLUGIN_DIR/"
 
-# Throttling needs root to shape traffic. The helper is copied root-owned, not
-# linked: a script sudo runs must not live anywhere this user can edit. Skip
-# with DATA_USAGE_NO_THROTTLE=1; everything else works without it.
-HELPER=/usr/local/libexec/data-usage-throttle
-THROTTLE=""
-if [ "${DATA_USAGE_NO_THROTTLE:-}" != 1 ]; then
-  echo "Installing the throttle helper (sudo asks for your password once)..."
-  SUDOERS="$(mktemp)"
-  sed "s/__USER__/$(id -un)/" "$SRC/helper/sudoers" > "$SUDOERS"
-  if visudo -cf "$SUDOERS" >/dev/null &&
-    sudo install -d -m 755 -o root -g wheel /usr/local/libexec &&
-    sudo install -m 755 -o root -g wheel "$SRC/helper/data-usage-throttle" "$HELPER" &&
-    sudo install -m 440 -o root -g wheel "$SUDOERS" /etc/sudoers.d/data-usage; then
-    THROTTLE=yes
-  else
-    echo "Couldn't install the throttle helper; throttling is unavailable." >&2
-  fi
-  rm -f "$SUDOERS"
-fi
-
 echo
 echo "Installed:"
 echo "  $BIN_DIR/data-usage"
 echo "  $PLUGIN_DIR/$(basename "$SRC"/plugin/*.sh)"
-if [ -n "$THROTTLE" ]; then
-  echo "  $HELPER"
-  echo "  /etc/sudoers.d/data-usage"
-fi
 echo
 echo "Open SwiftBar (or Refresh All in its menu) to pick up the plugin."

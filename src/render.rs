@@ -6,7 +6,6 @@
 use crate::classify::Class;
 use crate::report;
 use crate::sampler::{Rate, Sampler};
-use crate::throttle;
 use crate::units;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -47,9 +46,6 @@ fn ansi(code: u8, text: &str) -> String {
 /// Muted grey for labels and placeholders.
 const DIM: u8 = 245;
 
-/// System orange: the tortoise that marks an active throttle.
-const THROTTLE_COLOR: &str = "#FF9500";
-
 /// Parameters that open the interactive page in a web view popover.
 /// The height is the page's natural height, which fits a SwiftBar that draws
 /// nothing above the web view. Stock SwiftBar draws a 32pt title bar inside it;
@@ -76,16 +72,12 @@ pub fn ensure_report(sampler: &mut Sampler) -> Option<String> {
 /// of the menu: `barItemClicked` runs the title line's action first and only
 /// falls through to `showMenu()` if nothing fired. Right click still opens the
 /// menu, which is where the actions live.
-///
-/// The tiny tortoise above the download arrow shares the title's fixed canvas.
-/// Both states use the same font, baseline, and width.
-pub fn title(rate: Rate, href: Option<&str>, throttle: Option<&throttle::Active>) -> String {
-    let text = format!(
-        "↓{} ↑{}",
+pub fn title(rate: Rate, href: Option<&str>) -> String {
+    let mut out = format!(
+        "↓{} ↑{} | {BAR_FONT}",
         units::padded_rate(rate.rx),
         units::padded_rate(rate.tx)
     );
-    let mut out = image_title(&text, throttle.is_some());
     if let Some(url) = href {
         out.push_str(&format!(" href={url} {POPOVER}"));
     }
@@ -143,9 +135,6 @@ pub fn dropdown(sampler: &mut Sampler, exe: &str) -> String {
     }
 
     s.push_str("---\n");
-    throttle_menu(&mut s, exe);
-
-    s.push_str("---\n");
     let _ = writeln!(
         s,
         "Reveal database | bash=/usr/bin/open param1=-R param2=\"{}/usage.db\" terminal=false size=12",
@@ -154,89 +143,8 @@ pub fn dropdown(sampler: &mut Sampler, exe: &str) -> String {
     s
 }
 
-/// The Throttle submenu, plus a top-level way out while it's on.
-fn throttle_menu(s: &mut String, exe: &str) {
-    let action = |key: &str| {
-        format!("bash=\"{exe}\" param1=throttle param2={key} terminal=false refresh=true")
-    };
-
-    if !throttle::available() {
-        let _ = writeln!(s, "Throttle | size=12");
-        let _ = writeln!(
-            s,
-            "--{} | size=12 ansi=true",
-            ansi(DIM, "Run install.sh to enable throttling")
-        );
-        return;
-    }
-
-    let active = throttle::current();
-    match &active {
-        Some(a) => {
-            let _ = writeln!(
-                s,
-                "Throttling: {} | size=12 sfimage=tortoise.fill sfcolor={THROTTLE_COLOR}",
-                a.title()
-            );
-        }
-        None => {
-            let _ = writeln!(s, "Throttle | size=12 sfimage=tortoise");
-        }
-    }
-    for p in &throttle::PRESETS {
-        let checked = active.as_ref().is_some_and(|a| a.label == p.key);
-        let _ = writeln!(
-            s,
-            "--{}  {} | size=12 ansi=true checked={checked} {}",
-            p.title,
-            ansi(DIM, &p.shape.summary()),
-            action(p.key)
-        );
-    }
-    s.push_str("-----\n");
-    let _ = writeln!(s, "--Customize… | size=12 {}", action("edit"));
-    let saved = throttle::saved_custom();
-    if let Some(saved) = saved {
-        let checked = active
-            .as_ref()
-            .is_some_and(|a| a.label == "custom" && a.shape == saved);
-        let _ = writeln!(
-            s,
-            "--Last custom  {} | size=12 ansi=true checked={checked} {}",
-            ansi(DIM, &saved.summary()),
-            action("last")
-        );
-    }
-    if let Some(a) = &active {
-        if a.label == "custom" && saved != Some(a.shape) {
-            s.push_str("-----\n");
-            let _ = writeln!(
-                s,
-                "--Custom  {} | size=12 ansi=true checked=true",
-                ansi(DIM, &a.shape.summary())
-            );
-        }
-        let _ = writeln!(s, "Stop throttling | size=12 {}", action("off"));
-    }
-}
-
 /// A first-run placeholder so the menu bar never looks broken. Same field
 /// widths as [`title`], so the item does not change size when data arrives.
 pub fn boot_title() -> String {
-    image_title(
-        &format!("↓{:>4} ↑{:>4}", "–", "–"),
-        throttle::current().is_some(),
-    )
-}
-
-fn image_title(text: &str, throttled: bool) -> String {
-    match crate::title_image::render(text, throttled) {
-        Some(image) => format!("| templateImage={image} width=80 height=22"),
-        // Keep speeds readable if native drawing is unavailable. Color signals
-        // the throttle without adding width in this fallback as well.
-        None => format!(
-            "{text} | {BAR_FONT}{}",
-            if throttled { " color=#FF9500" } else { "" }
-        ),
-    }
+    format!("↓{:>4} ↑{:>4} | {BAR_FONT}", "–", "–")
 }

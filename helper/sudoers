@@ -1,5 +1,0 @@
-# data-usage — let a user throttle the network without a password.
-# Installed to /etc/sudoers.d/data-usage (mode 0440, root:wheel) by install.sh,
-# which replaces __USER__ with your username. It grants exactly one root-owned
-# helper, which validates every argument before calling dnctl or pfctl.
-__USER__ ALL=(root) NOPASSWD: /usr/local/libexec/data-usage-throttle

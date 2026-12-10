@@ -22,7 +22,7 @@ plugin. No app bundle, no code signing.
   app pins it on the history chart, and clicking *N other apps* opens the full
   list of every app in the timeframe
 - **Right-click** — *Count this network as Mobile*, *Back to automatic*,
-  *Throttle* (simulate a slower network for every app), *Reveal database*
+  *Reveal database*
 
 ## Install
 
@@ -41,9 +41,6 @@ curl -fsSL https://raw.githubusercontent.com/Carlos-err406/data-usage/main/insta
 That fetches the source into a temporary directory, builds it, and installs the
 binary to `~/.local/bin/data-usage` with a plugin wrapper in your SwiftBar
 plugin folder. Open SwiftBar, or pick **Refresh All** from its menu, to load it.
-
-It also asks for your password once, to install the root helper that
-[throttling](#throttling) needs. Set `DATA_USAGE_NO_THROTTLE=1` to skip that.
 
 The same script works from a checkout, where it builds in place instead:
 
@@ -227,65 +224,6 @@ Icons come from each bundle's `.icns`, converted with `sips` (Quick Look's
 the page carries them inline, since it can load nothing but itself. Per-app
 usage is kept in hourly buckets.
 
-## Throttling
-
-Right-click → **Throttle** slows the connection for every app, to see how
-something behaves on 3G, a bad hotel Wi-Fi, or no connection at all. While it's
-on, a tiny tortoise sits above the download arrow without widening the menu bar
-title, and **Stop throttling** sits at
-the top level of the menu.
-
-| Preset           | Down      | Up        | Latency (RTT) | Loss |
-| ---------------- | --------- | --------- | ------------- | ---- |
-| Edge             | 240 Kbit  | 200 Kbit  | 840 ms        |      |
-| 3G               | 780 Kbit  | 330 Kbit  | 200 ms        |      |
-| LTE              | 50 Mbit   | 10 Mbit   | 100 ms        |      |
-| DSL              | 2 Mbit    | 256 Kbit  | 10 ms         |      |
-| Wi-Fi            | 40 Mbit   | 33 Mbit   | 2 ms          |      |
-| Very bad network | 1 Mbit    | 1 Mbit    | 1000 ms       | 10%  |
-| Offline          | unlimited | unlimited | 0             | 100% |
-
-Choose **Throttle → Customize…** to edit download and upload limits,
-added round-trip latency (ms), and packet loss (% in each direction). The editor
-starts with the active settings, or your last custom settings when throttling is
-off. Click **Apply** to change the connection; **Cancel** leaves it alone.
-Each speed has a unit selector: Kbit/s, Mbit/s, KB/s, or MB/s. Switching units
-converts the value without changing the limit; your unit choices are remembered.
-Rates use decimal units (1 KB/s = 8 Kbit/s), in steps of 1 Kbit/s.
-The main view also shows a small tortoise beside **Live** while throttling; hover
-over it to see the active limits.
-The live chart marks current bandwidth caps with dashed lines in bytes per second.
-Equal download and upload caps share one line; unlimited directions have none.
-Use 0 for unlimited bandwidth or no added latency/loss. At least one limit must
-be nonzero; use **Stop throttling** to remove all limits.
-
-Successful custom changes are remembered in
-`~/Library/Application Support/data-usage/throttle-custom.tsv`.
-**Last custom** reapplies them, including after a reboot. Choosing a preset or
-stopping throttling preserves those saved values; nothing is enabled automatically.
-Custom CLI changes are remembered too; see [Commands](#commands).
-
-It uses dummynet, the kernel traffic shaper behind Apple's Network Link
-Conditioner. Shaping needs root, so `install.sh` copies a small helper to
-`/usr/local/libexec/data-usage-throttle` and adds `/etc/sudoers.d/data-usage`,
-which allows that one helper and nothing else without a password. The helper
-validates every argument before it reaches `dnctl` or `pfctl`.
-
-* Rules go in the `com.apple/data-usage` anchor, which the stock `/etc/pf.conf`
-  already evaluates, so the main pf ruleset is never replaced. pf is enabled
-  with a reference token, so stopping only disables pf if nothing else was
-  using it.
-* The rules must be `quick`. Without it they match — their counters climb — but
-  not a single packet is shaped.
-* Only `en0`–`en15` are shaped: Wi-Fi, Ethernet and USB adapters. Localhost and
-  VM bridges are left alone, and a VPN's traffic is throttled once, on the way
-  out of the physical interface, not twice.
-* Throttling does not survive a reboot. The bytes it lets through are still
-  counted as usual.
-
-To remove the helper:
-`sudo rm /usr/local/libexec/data-usage-throttle /etc/sudoers.d/data-usage`.
-
 ## Where the data lives
 
 `~/Library/Application Support/data-usage/usage.db` — SQLite, WAL mode.
@@ -346,13 +284,6 @@ data-usage status                        # link classification + who is accounti
 data-usage apps                          # the per-app helper; the plugin starts it
 data-usage set-class en0 mobile          # pin an interface
 data-usage set-class en0 auto            # clear the pin
-data-usage throttle 3g                   # apply a throttle preset
-data-usage throttle lte --loss 2         # a preset with an override
-data-usage throttle custom --down 1M --up 256K --latency 300
-data-usage throttle                      # what's throttled now
-data-usage throttle off
-data-usage throttle edit                 # open the custom settings editor
-data-usage throttle last                 # reapply the last custom settings
 ```
 
 ## Why a refresh plugin, not a streaming one
