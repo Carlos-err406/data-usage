@@ -224,6 +224,24 @@ Icons come from each bundle's `.icns`, converted with `sips` (Quick Look's
 the page carries them inline, since it can load nothing but itself. Per-app
 usage is kept in hourly buckets.
 
+### Virtual machines
+
+A virtual machine on macOS's shared network has no socket on the Mac: the kernel
+forwards its packets, and `nettop` credits nobody. Its traffic does cross an
+interface of its own, `vmenet<n>`, so the helper reads that interface's counters
+and credits the app running the machine, such as UTM.
+
+The system creates the interface, not the app, so the network card's MAC address
+is what ties them together: QEMU, which UTM runs, has it on its command line, and
+the bridge's address cache (`ifconfig -v bridge100`) says which interface it is on. Virtual
+machines not run by QEMU, such as UTM's Apple Virtualization ones, don't give
+their address away and stay uncredited. OrbStack relays its machines' traffic
+through its own sockets, so `nettop` already credits it.
+
+The interface also carries what the machine and the Mac say to each other, which
+costs no data. Anything that did leave the Mac crossed a physical link too, so a
+machine is never credited with more than those moved in the same ten seconds.
+
 ## Where the data lives
 
 `~/Library/Application Support/data-usage/usage.db` — SQLite, WAL mode.
@@ -246,8 +264,8 @@ rewritten every couple of seconds; and each app's icon.
 * Per-app figures are a breakdown, not the accounting. They come from `nettop`,
   which counts what each process sent and received, not the packet headers and
   retransmissions the interface counters include, nor traffic with no local
-  process behind it, such as a virtual machine's. So the apps add up to a
-  little less than the total. Traffic inside a VPN tunnel is on `utun*`, which
+  process behind it, other than a virtual machine's (above). So the apps add up
+  to a little less than the total. Traffic inside a VPN tunnel is on `utun*`, which
   is not watched, and shows up as the VPN client's.
 * Interface counters reset when a link is torn down and rebuilt; a counter going
   backwards is treated as a reset, not as negative usage.

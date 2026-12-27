@@ -17,6 +17,7 @@ use crate::ifstat::{self, IfCounters};
 use crate::netid;
 use crate::nwpath::{self, LinkType};
 use crate::store::{AppNow, AppUsage, Store, hour_of};
+use crate::vms::Vms;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -32,6 +33,10 @@ const LOCK: &str = "apps.lock";
 /// accuracy — a delta is a delta — so this only trades CPU against how soon
 /// the popover catches up.
 const INTERVAL: &str = "10";
+
+/// How often virtual machines' traffic is read: as often as nettop reports, so
+/// both make the same kind of sample.
+const VMS_EVERY: Duration = Duration::from_secs(10);
 
 /// How often buffered usage is written out and the exit conditions checked.
 const FLUSH: Duration = Duration::from_secs(15);
@@ -72,14 +77,20 @@ pub fn ensure_running(exe: &str) {
         .spawn();
 }
 
+/// What an app sent and received over one sample.
+#[derive(Debug, PartialEq)]
+pub struct Moved {
+    pub app: String,
+    /// The app bundle it belongs to, for its icon.
+    pub bundle: Option<String>,
+    pub rx: u64,
+    pub tx: u64,
+}
+
 enum Msg {
     Delta {
         ltype: LinkType,
-        app: String,
-        /// The app bundle it belongs to, for its icon.
-        bundle: Option<String>,
-        rx: u64,
-        tx: u64,
+        moved: Moved,
     },
     /// A nettop exited. The helper exits with it and the next plugin run
     /// starts a fresh one.
@@ -119,32 +130,50 @@ pub fn run() {
     let mut last_now = Instant::now();
     // Apps whose icon has been looked for since this helper started.
     let mut iconed: HashSet<String> = HashSet::new();
+    let mut vms = Vms::default();
+    let mut last_vms: Option<Instant> = None;
     loop {
+        // What to credit this time round: who, on which class of link.
+        let mut moved: Vec<(Option<Class>, Moved)> = Vec::new();
         match recv.recv_timeout(Duration::from_secs(1)) {
-            Ok(Msg::Delta {
-                ltype,
+            Ok(Msg::Delta { ltype, moved: m }) => {
+                moved.push((class_of(ltype, &mut net_ids, &overrides), m));
+            }
+            Ok(Msg::Ended) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+        if last_vms.is_none_or(|t| t.elapsed() >= VMS_EVERY) {
+            last_vms = Some(Instant::now());
+            let links = nwpath::links();
+            if let Ok(counters) = ifstat::read()
+                && let Some((link, ms)) = vms.sample(&counters, |n| links.contains_key(n))
+                && !ms.is_empty()
+            {
+                let class = class_of_link(&link, &mut net_ids, &overrides);
+                moved.extend(ms.into_iter().map(|m| (class, m)));
+            }
+        }
+        for (class, m) in moved {
+            let Moved {
                 app,
                 bundle,
                 rx,
                 tx,
-            }) => {
-                if let Some(bundle) = bundle
-                    && iconed.insert(app.clone())
-                    && !store.has_icon(&app)
-                    && let Some(png) = icon_png(&bundle)
-                {
-                    let _ = store.set_icon(&app, &png);
-                }
-                if let Some(class) = class_of(ltype, &mut net_ids, &overrides) {
-                    let hour = hour_of(crate::sampler::Sampler::now());
-                    let e = pending.entry((hour, app.clone(), class)).or_insert((0, 0));
-                    e.0 += rx;
-                    e.1 += tx;
-                    recent.push_back((Instant::now(), app, class, rx, tx));
-                }
+            } = m;
+            if let Some(bundle) = bundle
+                && iconed.insert(app.clone())
+                && !store.has_icon(&app)
+                && let Some(png) = icon_png(&bundle)
+            {
+                let _ = store.set_icon(&app, &png);
             }
-            Ok(Msg::Ended) | Err(mpsc::RecvTimeoutError::Disconnected) => break,
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            if let Some(class) = class {
+                let hour = hour_of(crate::sampler::Sampler::now());
+                let e = pending.entry((hour, app.clone(), class)).or_insert((0, 0));
+                e.0 += rx;
+                e.1 += tx;
+                recent.push_back((Instant::now(), app, class, rx, tx));
+            }
         }
         if last_now.elapsed() >= NOW_EVERY {
             last_now = Instant::now();
@@ -222,11 +251,20 @@ fn class_of(
     let name = primary
         .filter(|p| names.contains(p))
         .or_else(|| names.into_iter().next())?;
+    class_of_link(&name, net_ids, overrides)
+}
+
+/// The class of one link, pins included.
+fn class_of_link(
+    name: &str,
+    net_ids: &mut netid::Cache,
+    overrides: &HashMap<String, Class>,
+) -> Option<Class> {
     let pin = net_ids
-        .get(&name)
+        .get(name)
         .and_then(|k| overrides.get(&k).copied())
-        .or_else(|| overrides.get(&name).copied());
-    classify(links.get(&name), pin)
+        .or_else(|| overrides.get(name).copied());
+    classify(nwpath::links().get(name), pin)
 }
 
 /// Start `nettop` for one interface type, writing to a pseudo-terminal.
@@ -320,10 +358,12 @@ fn read_samples(out: File, ltype: LinkType, send: mpsc::Sender<Msg>) {
         let (app, bundle) = names.get(comm, pid);
         let msg = Msg::Delta {
             ltype,
-            app,
-            bundle,
-            rx,
-            tx,
+            moved: Moved {
+                app,
+                bundle,
+                rx,
+                tx,
+            },
         };
         if send.send(msg).is_err() {
             return;
@@ -400,12 +440,12 @@ fn parse_line(line: &str) -> Option<(&str, i32, u64, u64)> {
 }
 
 /// A display name, and the app bundle behind it if there is one.
-type Ident = (String, Option<String>);
+pub type Ident = (String, Option<String>);
 
 /// Display names by pid, since resolving one takes a syscall or two, and
 /// bundle names by bundle, since reading one takes a subprocess.
 #[derive(Default)]
-struct Names {
+pub struct Names {
     by_pid: HashMap<i32, (String, Ident)>,
     by_bundle: HashMap<String, String>,
     /// What each process name last turned out to be, for processes gone
@@ -416,7 +456,7 @@ struct Names {
 }
 
 impl Names {
-    fn get(&mut self, comm: &str, pid: i32) -> Ident {
+    pub fn get(&mut self, comm: &str, pid: i32) -> Ident {
         // Keyed on the pid but checked against the name too: pids get reused.
         if let Some((c, ident)) = self.by_pid.get(&pid)
             && c == comm
@@ -561,7 +601,7 @@ fn responsible_for(pid: i32) -> Option<i32> {
     (r > 0).then_some(r)
 }
 
-fn pid_path(pid: i32) -> Option<String> {
+pub fn pid_path(pid: i32) -> Option<String> {
     let mut buf = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
     let n = unsafe { libc::proc_pidpath(pid, buf.as_mut_ptr().cast(), buf.len() as u32) };
     if n <= 0 {

@@ -14,6 +14,7 @@ mod report;
 mod sampler;
 mod store;
 mod units;
+mod vms;
 
 use classify::Class;
 use std::io::Write;
